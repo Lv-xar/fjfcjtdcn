@@ -1,0 +1,466 @@
+-- Fisch 完整脚本 · 原生 GUI 版
+-- 作者：Lv_xar  QQ群：1018356396
+
+local players = game:GetService("Players")
+local uis = game:GetService("UserInputService")
+local vim = game:GetService("VirtualInputManager")
+local runService = game:GetService("RunService")
+
+local player = players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+
+-- ========== 防挂机 ==========
+task.spawn(function()
+    while true do
+        task.wait(math.random(120, 300))
+        pcall(function()
+            local c = player.Character
+            if c and c:FindFirstChild("HumanoidRootPart") then
+                c.HumanoidRootPart.Velocity = Vector3.new(math.random(-5,5), 0, math.random(-5,5))
+                task.wait(0.3)
+                c.HumanoidRootPart.Velocity = Vector3.new(0,0,0)
+            end
+        end)
+    end
+end)
+
+-- ========== 工具函数 ==========
+local function teleport(pos)
+    local c = player.Character
+    if c and c:FindFirstChild("HumanoidRootPart") then
+        c.HumanoidRootPart.CFrame = CFrame.new(pos)
+    end
+end
+
+local function findButton(names)
+    local containers = {pg, game:GetService("CoreGui"), game:GetService("StarterGui")}
+    for _, container in ipairs(containers) do
+        pcall(function()
+            for _, child in ipairs(container:GetDescendants()) do
+                if (child:IsA("TextButton") or child:IsA("ImageButton")) and child.Visible then
+                    local t = (child.Text or child.Name):lower()
+                    for _, kw in ipairs(names) do
+                        if t:find(kw:lower()) then return child end
+                    end
+                end
+            end
+        end)
+    end
+    return nil
+end
+
+local function clickButton(btn, dur)
+    if not btn or not btn.Visible then return false end
+    dur = dur or 20
+    local x = btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2
+    local y = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y / 2
+    vim:SendMouseButtonEvent(x, y, 0, true, game, 1)
+    task.wait(dur/1000)
+    vim:SendMouseButtonEvent(x, y, 0, false, game, 1)
+    return true
+end
+
+-- ========== 功能状态 ==========
+local autoCast, autoShake, instantCatch, autoSell = false, false, false, false
+local freezeActive, noclipActive = false, false
+local savedPos = nil
+
+local function startCast()
+    if autoCast then return end
+    autoCast = true
+    task.spawn(function()
+        while autoCast do
+            local b = findButton({"cast","throw","rod"})
+            if b then clickButton(b, 86) end
+            task.wait(math.random(20,35)/10)
+        end
+    end)
+end
+local function stopCast() autoCast = false end
+
+local function startShake()
+    if autoShake then return end
+    autoShake = true
+    task.spawn(function()
+        while autoShake do
+            local b = findButton({"shake","click","tap"})
+            if b then
+                local n = math.random(5,9)
+                for _ = 1, n do
+                    if not autoShake then break end
+                    clickButton(b, math.random(40,80))
+                    task.wait(math.random(6,12)/100)
+                end
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+local function stopShake() autoShake = false end
+
+local function startInstant()
+    if instantCatch then return end
+    instantCatch = true
+    task.spawn(function()
+        while instantCatch do
+            pcall(function()
+                for _, gui in ipairs(pg:GetChildren()) do
+                    if gui:IsA("ScreenGui") then
+                        for _, d in ipairs(gui:GetDescendants()) do
+                            local f = d:FindFirstChild("Fill") or d:FindFirstChild("Progress")
+                            if f and f:IsA("Frame") then f.Size = UDim2.new(1,0,1,0) end
+                            if d:IsA("Frame") and d.Size.X.Scale < 1 and (d.Name:lower():find("bar") or d.Name:lower():find("progress")) then
+                                d.Size = UDim2.new(1,0,1,0)
+                            end
+                        end
+                    end
+                end
+            end)
+            runService.RenderStepped:Wait()
+        end
+    end)
+end
+local function stopInstant() instantCatch = false end
+
+local function startSell()
+    if autoSell then return end
+    autoSell = true
+    task.spawn(function()
+        while autoSell do
+            teleport(Vector3.new(375,135,320))
+            task.wait(1.5)
+            local b = findButton({"sell","inventory"})
+            if b then
+                clickButton(b, 80)
+                task.wait(0.8)
+                local c = findButton({"confirm","yes","ok"})
+                if c and c.Visible then clickButton(c, 50) end
+            end
+            task.wait(28 + math.random()*4)
+        end
+    end)
+end
+local function stopSell() autoSell = false end
+
+-- ========== UI 构建 ==========
+local sg = Instance.new("ScreenGui")
+sg.Name = "FischUI"
+sg.ResetOnSpawn = false
+sg.Parent = pg
+
+-- 可拖动窗口
+local w = Instance.new("Frame")
+w.Size = UDim2.new(0,320,0,400)
+w.Position = UDim2.new(0.5,-160,0.5,-200)
+w.BackgroundColor3 = Color3.fromRGB(18,18,22)
+w.BorderSizePixel = 0
+w.Parent = sg
+
+-- 最小化按钮(右上角独立)
+local mini = Instance.new("TextButton")
+mini.Size = UDim2.new(0,100,0,26)
+mini.Position = UDim2.new(0.95,-100,0.01,10)
+mini.Text = "⏺ 最小化"
+mini.BackgroundColor3 = Color3.fromRGB(30,30,30)
+mini.TextColor3 = Color3.new(1,1,1)
+mini.Font = Enum.Font.GothamBold
+mini.TextSize = 11
+mini.Parent = sg
+Instance.new("UICorner", mini).CornerRadius = UDim.new(0,8)
+
+local restore = Instance.new("TextButton")
+restore.Size = UDim2.new(0,100,0,26)
+restore.Position = UDim2.new(0.95,-100,0.01,10)
+restore.Text = "📋 显示"
+restore.BackgroundColor3 = Color3.fromRGB(50,100,50)
+restore.TextColor3 = Color3.new(1,1,1)
+restore.Font = Enum.Font.GothamBold
+restore.TextSize = 11
+restore.Visible = false
+restore.Parent = sg
+Instance.new("UICorner", restore).CornerRadius = UDim.new(0,8)
+
+mini.MouseButton1Click:Connect(function() w.Visible = false mini.Visible = false restore.Visible = true end)
+restore.MouseButton1Click:Connect(function() w.Visible = true restore.Visible = false mini.Visible = true end)
+
+-- 标题栏
+local tb = Instance.new("Frame")
+tb.Size = UDim2.new(1,0,0,32)
+tb.BackgroundColor3 = Color3.fromRGB(24,24,30)
+tb.BorderSizePixel = 0
+tb.Parent = w
+
+local tl = Instance.new("TextLabel")
+tl.Size = UDim2.new(1,-50,1,0)
+tl.Position = UDim2.new(0,10,0,0)
+tl.Text = "🎣 Fisch Pro | Lv_xar"
+tl.TextColor3 = Color3.fromRGB(200,200,200)
+tl.BackgroundTransparency = 1
+tl.Font = Enum.Font.GothamBold
+tl.TextSize = 12
+tl.TextXAlignment = Enum.TextXAlignment.Left
+tl.Parent = tb
+
+-- 关闭按钮
+local xb = Instance.new("TextButton")
+xb.Size = UDim2.new(0,22,0,22)
+xb.Position = UDim2.new(1,-26,0,5)
+xb.Text = "✕"
+xb.TextColor3 = Color3.fromRGB(255,100,100)
+xb.BackgroundTransparency = 1
+xb.Font = Enum.Font.GothamBold
+xb.TextSize = 14
+xb.Parent = tb
+xb.MouseButton1Click:Connect(function() sg:Destroy() end)
+
+-- 用户信息
+local uf = Instance.new("Frame")
+uf.Size = UDim2.new(1,0,0,24)
+uf.Position = UDim2.new(0,0,0,32)
+uf.BackgroundColor3 = Color3.fromRGB(22,22,28)
+uf.BorderSizePixel = 0
+uf.Parent = w
+
+local un = Instance.new("TextLabel")
+un.Size = UDim2.new(1,-10,1,0)
+un.Position = UDim2.new(0,8,0,0)
+un.Text = "👤 欢迎, " .. player.Name
+un.TextColor3 = Color3.fromRGB(200,200,200)
+un.BackgroundTransparency = 1
+un.Font = Enum.Font.GothamBold
+un.TextSize = 11
+un.TextXAlignment = Enum.TextXAlignment.Left
+un.Parent = uf
+
+-- 左侧标签
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(0,80,1,-56)
+tabBar.Position = UDim2.new(0,0,0,56)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = w
+
+local tabs = {}
+local pages = {}
+local names = {"钓鱼","自动化","传送","角色","其他"}
+
+local pc = Instance.new("Frame")
+pc.Size = UDim2.new(1,-84,1,-60)
+pc.Position = UDim2.new(0,82,0,56)
+pc.BackgroundTransparency = 1
+pc.Parent = w
+
+for i = 1, 5 do
+    local t = Instance.new("TextButton")
+    t.Size = UDim2.new(1,0,0,28)
+    t.Position = UDim2.new(0,0,0,(i-1)*32)
+    t.BackgroundColor3 = i == 1 and Color3.fromRGB(40,40,48) or Color3.fromRGB(26,26,30)
+    t.Text = names[i]
+    t.TextColor3 = i == 1 and Color3.new(1,1,1) or Color3.fromRGB(150,150,150)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 11
+    t.AutoButtonColor = false
+    t.Parent = tabBar
+    Instance.new("UICorner", t).CornerRadius = UDim.new(0,6)
+    table.insert(tabs, t)
+
+    local p = Instance.new("ScrollingFrame")
+    p.Size = UDim2.new(1,0,1,0)
+    p.BackgroundTransparency = 1
+    p.ScrollBarThickness = 3
+    p.ScrollBarImageColor3 = Color3.fromRGB(80,80,90)
+    p.Visible = i == 1
+    p.Parent = pc
+
+    local h = Instance.new("Frame")
+    h.Size = UDim2.new(1,0,0,0)
+    h.BackgroundTransparency = 1
+    h.Parent = p
+    local ly = Instance.new("UIListLayout", h)
+    ly.Padding = UDim.new(0,6)
+    ly:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        h.Size = UDim2.new(1,0,0,ly.AbsoluteContentSize.Y + 10)
+        p.CanvasSize = UDim2.new(0,0,0,ly.AbsoluteContentSize.Y + 10)
+    end)
+    pages[i] = h
+
+    t.MouseButton1Click:Connect(function()
+        for j = 1, #tabs do
+            tabs[j].BackgroundColor3 = j == i and Color3.fromRGB(40,40,48) or Color3.fromRGB(26,26,30)
+            tabs[j].TextColor3 = j == i and Color3.new(1,1,1) or Color3.fromRGB(150,150,150)
+            pages[j].Parent.Visible = j == i
+        end
+    end)
+end
+
+-- 按钮生成
+local function addButton(parent, text, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1,0,0,32)
+    b.BackgroundColor3 = Color3.fromRGB(32,32,38)
+    b.BorderSizePixel = 1
+    b.BorderColor3 = Color3.fromRGB(50,50,60)
+    b.Text = "  " .. text
+    b.TextColor3 = Color3.fromRGB(220,220,220)
+    b.Font = Enum.Font.Gotham
+    b.TextSize = 12
+    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.AutoButtonColor = false
+    b.Parent = parent
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0,6)
+    b.MouseButton1Click:Connect(callback)
+    return b
+end
+
+local function addToggle(parent, text, default, callback)
+    local state = default
+    local b
+    local function upd()
+        b.Text = "  " .. text .. " [" .. (state and "开" or "关") .. "]"
+        b.BorderColor3 = state and Color3.fromRGB(80,200,80) or Color3.fromRGB(50,50,60)
+        b.TextColor3 = state and Color3.new(1,1,1) or Color3.fromRGB(220,220,220)
+    end
+    b = addButton(parent, text .. " [" .. (state and "开" or "关") .. "]", function()
+        state = not state
+        upd()
+        callback(state)
+    end)
+    upd()
+    return b
+end
+
+-- ========== 填充页面 ==========
+-- 钓鱼
+local p1 = pages[1]
+addButton(p1, "手动抛竿(安全)", function()
+    local b = findButton({"cast","throw","rod"})
+    if b then clickButton(b, 86) end
+end)
+addToggle(p1, "自动抛竿", false, function(s) if s then startCast() else stopCast() end end)
+addToggle(p1, "自动摆动", false, function(s) if s then startShake() else stopShake() end end)
+addToggle(p1, "直接秒上", false, function(s) if s then startInstant() else stopInstant() end end)
+addToggle(p1, "冻结角色", false, function(s)
+    local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if r then r.Anchored = s end
+end)
+addButton(p1, "保存位置", function()
+    local c = player.Character
+    if c and c:FindFirstChild("HumanoidRootPart") then
+        savedPos = c.HumanoidRootPart.Position
+    end
+end)
+addButton(p1, "回到保存位置", function()
+    if savedPos then teleport(savedPos) end
+end)
+
+-- 自动化
+local p2 = pages[2]
+addToggle(p2, "自动卖鱼(循环)", false, function(s) if s then startSell() else stopSell() end end)
+addButton(p2, "自动鉴定(单次)", function()
+    task.spawn(function()
+        teleport(Vector3.new(-4450,-600,1875))
+        task.wait(1.5)
+        local b = findButton({"appraise","evaluate","identify"})
+        if b then clickButton(b, 60) end
+    end)
+end)
+
+-- 传送
+local p3 = pages[3]
+local tps = {
+    {"Moosewood 新手村", Vector3.new(400,135,250)},
+    {"Roslit Bay 珊瑚湾", Vector3.new(-1600,130,500)},
+    {"Terrapin Island 龟岛", Vector3.new(-95,130,1875)},
+    {"Snowcap Island 雪顶岛", Vector3.new(2625,135,2370)},
+    {"Sunstone Island 日暮岛", Vector3.new(-870,135,-1100)},
+    {"Forsaken Shore 遗忘海岸", Vector3.new(-2750,130,1450)},
+    {"Ancient Isle 远古岛", Vector3.new(6000,200,300)},
+    {"Vertigo 眩晕深渊", Vector3.new(-110,-515,1040)},
+    {"The Depths 深渊", Vector3.new(-75,-530,1285)},
+    {"Atlantis 入口", Vector3.new(-4300,-580,1800)},
+    {"Kraken Pool 海妖池", Vector3.new(-4295,-991,1792)},
+    {"Hades 哈迪斯", Vector3.new(-8649,-4243,434)},
+    {"商人", Vector3.new(375,135,320)},
+    {"鉴定师", Vector3.new(400,135,250)},
+}
+for _, d in ipairs(tps) do
+    addButton(p3, d[1], function() teleport(d[2]) end)
+end
+
+-- 角色
+local p4 = pages[4]
+addButton(p4, "步行速度 x1.5", function()
+    local h = player.Character and player.Character:FindFirstChild("Humanoid")
+    if h then h.WalkSpeed = 24 end
+end)
+addButton(p4, "无限跳跃", function()
+    local h = player.Character and player.Character:FindFirstChild("Humanoid")
+    if h then h.JumpPower = 100 end
+end)
+addToggle(p4, "穿墙模式", false, function(s)
+    noclipActive = s
+    if s then
+        task.spawn(function()
+            while noclipActive do
+                pcall(function()
+                    local c = player.Character
+                    if c then for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end end
+                end)
+                task.wait(0.5)
+            end
+        end)
+    end
+end)
+
+-- 其他
+local p5 = pages[5]
+addButton(p5, "加入QQ群:1018356396", function() end)
+addButton(p5, "作者: Lv_xar", function() end)
+addButton(p5, "按G键切换界面", function() end)
+
+-- 底部
+local bf = Instance.new("Frame")
+bf.Size = UDim2.new(1,-12,0,16)
+bf.Position = UDim2.new(0,6,1,-20)
+bf.BackgroundTransparency = 1
+bf.Parent = w
+local bt = Instance.new("TextLabel")
+bt.Size = UDim2.new(1,0,1,0)
+bt.Text = "🎣 Fisch Pro | QQ群:1018356396"
+bt.TextColor3 = Color3.fromRGB(120,120,130)
+bt.BackgroundTransparency = 1
+bt.Font = Enum.Font.Gotham
+bt.TextSize = 9
+bt.TextXAlignment = Enum.TextXAlignment.Center
+bt.Parent = bf
+
+-- G键切换
+uis.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.KeyCode == Enum.KeyCode.G then
+        w.Visible = not w.Visible
+    end
+end)
+
+-- 拖动
+local dragging, dragStart, startPos = false
+tb.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = w.Position
+    end
+end)
+uis.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local d = input.Position - dragStart
+        local vp = workspace.CurrentCamera.ViewportSize
+        local nx = math.clamp(startPos.X.Offset + d.X, 0, vp.X - 320)
+        local ny = math.clamp(startPos.Y.Offset + d.Y, 0, vp.Y - 40)
+        w.Position = UDim2.new(0, nx, 0, ny)
+    end
+end)
+uis.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+end)
+
+print("✅ Fisch Pro 已加载 | 作者 Lv_xar | 按 G 键切换界面")
